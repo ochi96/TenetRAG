@@ -1,2 +1,4 @@
 linvenv
 __pycache__
+documents
+.pytest_cache
