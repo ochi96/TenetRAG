@@ -3,3 +3,9 @@ __pycache__
 documents
 .pytest_cache
 ablation_report.json
+.terraform
+*.tfstate
+*.tfstate.backup
+*.hcl
+commands.txt
+*.tfvars
