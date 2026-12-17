@@ -1,0 +1,22 @@
+FROM python:3.12-bullseye
+
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
+
+WORKDIR /app
+
+RUN useradd --create-home --shell /bin/bash appuser
+
+RUN pip install --no-cache-dir \
+    boto3 \
+    pydantic \
+    "psycopg[binary]" \
+    pypdf
+
+COPY src/ingestion/ ./src/ingestion/
+
+USER appuser
+
+CMD ["python", "-m", "src.ingestion.worker"]

@@ -22,3 +22,13 @@ output "layer_state_keys" {
     rag        = "tenetrag/dev/rag/terraform.tfstate"
   }
 }
+
+output "ecr_repository_urls" {
+  description = "Map of image key to ECR repository URL"
+  value       = { for k, repo in aws_ecr_repository.images : k => repo.repository_url }
+}
+
+output "ecr_repository_arns" {
+  description = "Map of image key to ECR repository ARN"
+  value       = { for k, repo in aws_ecr_repository.images : k => repo.arn }
+}
