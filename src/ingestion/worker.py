@@ -39,16 +39,28 @@ def _handle_signal(signum: int, _frame: Any) -> None:
     _SHUTDOWN_REQUESTED = True
 
 
+def _get_ssm_param(ssm_client: Any, name: str, *, required: bool = True) -> str | None:
+    """Fetch a single parameter from AWS SSM Parameter Store."""
+    try:
+        resp = ssm_client.get_parameter(Name=name, WithDecryption=True)
+        return str(resp["Parameter"]["Value"]).strip()
+    except ssm_client.exceptions.ParameterNotFound:
+        if required:
+            raise RuntimeError(f"Required SSM parameter not found: {name}")
+        return None
+
+
 @dataclass(frozen=True)
 class WorkerConfig:
     aws_region: str
+    ssm_param_prefix: str
+    db_secret_id: str
     ingestion_queue_url: str
     default_bucket: str | None
     db_host: str
     db_port: int
     db_name: str
-    db_secret_arn: str | None
-    fallback_db_url: str | None
+    db_sslmode: str
     default_tenant_id: str
     default_allowed_roles: list[str]
     embedding_provider_type: str
@@ -60,18 +72,35 @@ class WorkerConfig:
     chunk_overlap_tokens: int
 
     @classmethod
-    def from_env(cls) -> WorkerConfig:
+    def load_from_aws(cls) -> WorkerConfig:
+        region = os.getenv("AWS_REGION", "us-east-1")
+        prefix = os.getenv("SSM_PARAM_PREFIX", "/tenetrag/dev").rstrip("/")
+        # db_secret_id = os.getenv("DB_SECRET_ID") or os.getenv("DB_SECRET_ARN")
+        db_secret_id = "arn:aws:secretsmanager:us-east-1:812313738995:secret:rds!db-e5f2b719-a545-4669-8112-01fa3b9eed42-cZ8YVJ"
+        if not db_secret_id:
+            raise RuntimeError("Set DB_SECRET_ID (or DB_SECRET_ARN) to your Secrets Manager secret name/ARN.")
+
+        ssm_client = boto3.client("ssm", region_name=region)
+
+        db_host = _get_ssm_param(ssm_client, f"{prefix}/db/host")
+        db_port_str = _get_ssm_param(ssm_client, f"{prefix}/db/port", required=False) or "5432"
+        db_name = _get_ssm_param(ssm_client, f"{prefix}/db/name", required=False) or "tenetrag"
+        queue_url = _get_ssm_param(ssm_client, f"{prefix}/ingestion/queue_url")
+        bucket = _get_ssm_param(ssm_client, f"{prefix}/ingestion/bucket", required=False)
+
         roles_raw = os.getenv("DEFAULT_ALLOWED_ROLES", "member")
         roles = [r.strip() for r in roles_raw.split(",") if r.strip()] or ["member"]
+
         return cls(
-            aws_region=os.getenv("AWS_REGION", "us-east-1"),
-            ingestion_queue_url=os.environ["INGESTION_QUEUE_URL"],
-            default_bucket=os.getenv("INGESTION_BUCKET"),
-            db_host=os.getenv("DB_HOST", "localhost"),
-            db_port=int(os.getenv("DB_PORT", "5432")),
-            db_name=os.getenv("DB_NAME", "tenetrag"),
-            db_secret_arn=os.getenv("DB_SECRET_ARN"),
-            fallback_db_url=os.getenv("DATABASE_URL"),
+            aws_region=region,
+            ssm_param_prefix=prefix,
+            db_secret_id=db_secret_id,
+            ingestion_queue_url=str(queue_url),
+            default_bucket=bucket,
+            db_host=str(db_host),
+            db_port=int(db_port_str),
+            db_name=str(db_name),
+            db_sslmode=os.getenv("DB_SSLMODE", "require"),
             default_tenant_id=os.getenv("DEFAULT_TENANT_ID", "default_tenant"),
             default_allowed_roles=roles,
             embedding_provider_type=os.getenv("EMBEDDING_PROVIDER", "bedrock").lower(),
@@ -86,20 +115,42 @@ class WorkerConfig:
         )
 
 
-def resolve_db_conninfo(cfg: WorkerConfig, secrets_client: Any) -> str:
-    """Resolve PostgreSQL connection string from Secrets Manager or fallback env var."""
-    if cfg.db_secret_arn:
-        resp = secrets_client.get_secret_value(SecretId=cfg.db_secret_arn)
-        secret_data = json.loads(resp["SecretString"])
-        host = secret_data.get("host") or cfg.db_host
-        port = secret_data.get("port") or cfg.db_port
-        dbname = secret_data.get("dbname") or cfg.db_name
-        user = secret_data["username"]
-        password = secret_data["password"]
-        return f"postgresql://{user}:{password}@{host}:{port}/{dbname}"
-    if cfg.fallback_db_url:
-        return cfg.fallback_db_url
-    raise RuntimeError("Neither DB_SECRET_ARN nor DATABASE_URL is configured.")
+def resolve_db_conn_kwargs(cfg: WorkerConfig, secrets_client: Any) -> dict[str, Any]:
+    """Fetch database credentials from AWS Secrets Manager and return psycopg kwargs."""
+    resp = secrets_client.get_secret_value(SecretId=cfg.db_secret_id)
+    secret_data = json.loads(resp["SecretString"])
+
+    return {
+        "host": cfg.db_host,
+        "port": cfg.db_port,
+        "dbname": cfg.db_name,
+        "user": str(secret_data["username"]),
+        "password": str(secret_data["password"]),
+        "sslmode": cfg.db_sslmode,
+        "connect_timeout": 10,
+    }
+
+
+def verify_db_connection(conn_kwargs: dict[str, Any]) -> None:
+    """Verify DB connectivity, TLS, and log visible tables on startup."""
+    with psycopg.connect(**conn_kwargs) as conn:
+        conn.execute("SELECT 1;")
+        rows = conn.execute(
+            """
+            SELECT table_name
+            FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+            ORDER BY table_name;
+            """
+        ).fetchall()
+    table_names = [r[0] for r in rows]
+    logger.info(
+        "Database connection OK (%s:%s/%s). Public tables: %s",
+        conn_kwargs["host"],
+        conn_kwargs["port"],
+        conn_kwargs["dbname"],
+        table_names,
+    )
 
 
 def build_embedder(cfg: WorkerConfig) -> EmbeddingProvider:
@@ -159,26 +210,34 @@ def extract_jobs_from_sqs_body(body_str: str, cfg: WorkerConfig) -> list[dict[st
     """Extract normalized job dicts from an S3 event notification or direct JSON message."""
     payload = json.loads(body_str)
 
+    if isinstance(payload, dict) and payload.get("Event") == "s3:TestEvent":
+        logger.info("Ignoring S3 TestEvent notification.")
+        return []
+
     if isinstance(payload, dict) and "Records" in payload:
         jobs: list[dict[str, Any]] = []
         for record in payload["Records"]:
-            if record.get("eventSource") != "aws:s3" and "s3" not in record:
+            s3_info = record.get("s3") or {}
+            bucket = (s3_info.get("bucket") or {}).get("name")
+            raw_key = (s3_info.get("object") or {}).get("key")
+            if not bucket or not raw_key:
+                logger.warning("Skipping S3 event record missing bucket or key: %s", record)
                 continue
-            bucket = record["s3"]["bucket"]["name"]
-            key = urllib.parse.unquote_plus(record["s3"]["object"]["key"])
-            # Optional convention: uploads/<tenant_id>/<filename>
+            key = urllib.parse.unquote_plus(raw_key)
             parts = key.split("/")
             tenant_id = (
                 parts[1]
                 if len(parts) >= 3 and parts[0] == "uploads" and parts[1]
                 else cfg.default_tenant_id
             )
-            jobs.append({
-                "bucket": bucket,
-                "key": key,
-                "tenant_id": tenant_id,
-                "allowed_roles": cfg.default_allowed_roles,
-            })
+            jobs.append(
+                {
+                    "bucket": bucket,
+                    "key": key,
+                    "tenant_id": tenant_id,
+                    "allowed_roles": cfg.default_allowed_roles,
+                }
+            )
         return jobs
 
     if isinstance(payload, dict):
@@ -186,12 +245,14 @@ def extract_jobs_from_sqs_body(body_str: str, cfg: WorkerConfig) -> list[dict[st
         key = payload.get("key")
         if not bucket or not key:
             raise ValueError("Custom SQS message missing 'bucket' or 'key'")
-        return [{
-            "bucket": bucket,
-            "key": key,
-            "tenant_id": payload.get("tenant_id") or cfg.default_tenant_id,
-            "allowed_roles": payload.get("allowed_roles") or cfg.default_allowed_roles,
-        }]
+        return [
+            {
+                "bucket": bucket,
+                "key": key,
+                "tenant_id": payload.get("tenant_id") or cfg.default_tenant_id,
+                "allowed_roles": payload.get("allowed_roles") or cfg.default_allowed_roles,
+            }
+        ]
 
     raise ValueError("Unrecognized SQS message body format")
 
@@ -202,7 +263,7 @@ def process_message(
     cfg: WorkerConfig,
     s3_client: Any,
     embedder: EmbeddingProvider,
-    conninfo: str,
+    conn_kwargs: dict[str, Any],
 ) -> None:
     jobs = extract_jobs_from_sqs_body(message["Body"], cfg)
     chunker_cfg = ChunkerConfig(
@@ -210,7 +271,7 @@ def process_message(
         overlap_tokens=cfg.chunk_overlap_tokens,
     )
 
-    with psycopg.connect(conninfo) as conn:
+    with psycopg.connect(**conn_kwargs) as conn:
         for job in jobs:
             s3_obj = s3_client.get_object(Bucket=job["bucket"], Key=job["key"])
             raw_bytes = s3_obj["Body"].read()
@@ -250,7 +311,9 @@ def run_worker(cfg: WorkerConfig) -> None:
     s3_client = session.client("s3")
     secrets_client = session.client("secretsmanager")
 
-    conninfo = resolve_db_conninfo(cfg, secrets_client)
+    conn_kwargs = resolve_db_conn_kwargs(cfg, secrets_client)
+    verify_db_connection(conn_kwargs)
+
     embedder = build_embedder(cfg)
 
     logger.info(
@@ -280,7 +343,7 @@ def run_worker(cfg: WorkerConfig) -> None:
                     cfg=cfg,
                     s3_client=s3_client,
                     embedder=embedder,
-                    conninfo=conninfo,
+                    conn_kwargs=conn_kwargs,
                 )
                 sqs_client.delete_message(
                     QueueUrl=cfg.ingestion_queue_url,
@@ -297,7 +360,7 @@ def run_worker(cfg: WorkerConfig) -> None:
 
 if __name__ == "__main__":
     try:
-        run_worker(WorkerConfig.from_env())
+        run_worker(WorkerConfig.load_from_aws())
     except Exception:
         logger.exception("Fatal worker startup/runtime error.")
         sys.exit(1)

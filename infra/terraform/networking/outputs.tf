@@ -42,3 +42,8 @@ output "database_security_group_id" {
   description = "Security group ID for database/proxy tier"
   value       = aws_security_group.database.id
 }
+
+output "ssm_network_parameter_names" {
+  description = "SSM Parameter Store paths written by the networking layer."
+  value       = keys(aws_ssm_parameter.network)
+}
