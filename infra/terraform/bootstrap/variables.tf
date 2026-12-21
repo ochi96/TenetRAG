@@ -22,7 +22,7 @@ variable "tags" {
   default     = {}
 }
 
-variable "environment" {
+variable "env" {
   description = "Deployment environment (e.g., dev, staging, prod)"
   type        = string
   default     = "dev"
@@ -33,7 +33,8 @@ variable "ecr_repositories" {
   type        = map(string)
   default = {
     worker = "worker",
-    rag    = "rag"
+    rag    = "rag",
+    api    = "api"
   }
 }
 
@@ -53,4 +54,11 @@ variable "ecr_keep_tagged_images" {
   description = "Number of tagged images to retain per repository under lifecycle policy"
   type        = number
   default     = 10
+}
+
+
+variable "ssm_prefix" {
+  description = "prefix for all ssm parameters"
+  type        = string
+  default     = "/tenetrag/dev"
 }

@@ -33,6 +33,15 @@ logger = logging.getLogger("tenetrag.worker")
 _SHUTDOWN_REQUESTED = False
 
 
+SUPPORTED_EXTS = {".pdf", ".html", ".htm", ".md", ".markdown", ".txt"}
+
+def should_skip_key(key: str) -> bool:
+    if not key or key.endswith("/"):
+        return True
+    ext = Path(key).suffix.lower()
+    return ext not in SUPPORTED_EXTS
+
+
 def _handle_signal(signum: int, _frame: Any) -> None:
     global _SHUTDOWN_REQUESTED
     logger.info("Received signal %s; finishing active work before shutdown.", signum)
@@ -75,8 +84,7 @@ class WorkerConfig:
     def load_from_aws(cls) -> WorkerConfig:
         region = os.getenv("AWS_REGION", "us-east-1")
         prefix = os.getenv("SSM_PARAM_PREFIX", "/tenetrag/dev").rstrip("/")
-        # db_secret_id = os.getenv("DB_SECRET_ID") or os.getenv("DB_SECRET_ARN")
-        db_secret_id = "arn:aws:secretsmanager:us-east-1:812313738995:secret:rds!db-e5f2b719-a545-4669-8112-01fa3b9eed42-cZ8YVJ"
+        db_secret_id = os.getenv("DB_SECRET_ID") or os.getenv("DB_SECRET_ARN")
         if not db_secret_id:
             raise RuntimeError("Set DB_SECRET_ID (or DB_SECRET_ARN) to your Secrets Manager secret name/ARN.")
 
@@ -275,6 +283,10 @@ def process_message(
         for job in jobs:
             s3_obj = s3_client.get_object(Bucket=job["bucket"], Key=job["key"])
             raw_bytes = s3_obj["Body"].read()
+            
+            if should_skip_key(job['key']):
+                continue
+                
 
             parsed_doc = parse_s3_object(
                 bucket=job["bucket"],

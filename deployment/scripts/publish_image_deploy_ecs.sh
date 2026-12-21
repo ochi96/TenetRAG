@@ -2,12 +2,25 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BOOTSTRAP_DIR="${BOOTSTRAP_DIR:-${REPO_ROOT}/infra/terraform/bootstrap}"
-INGESTION_DIR="${INGESTION_DIR:-${REPO_ROOT}/infra/terraform/ingestion}"
 DOCKERFILE_PATH="${DOCKERFILE_PATH:-${REPO_ROOT}/deployment/docker/Dockerfile.worker}"
 AWS_REGION="${AWS_REGION:-us-east-1}"
+SSM_PREFIX="${SSM_PREFIX:-/tenetrag/dev}"
+ECR_REPO_KEY="${ECR_REPO_KEY:-worker}"
 PLATFORM="${PLATFORM:-linux/amd64}"
 SKIP_ECS_UPDATE="${SKIP_ECS_UPDATE:-0}"
+FORCE_NEW_DEPLOYMENT="${FORCE_NEW_DEPLOYMENT:-1}"
+
+# Normalize prefix (no trailing slash)
+SSM_PREFIX="${SSM_PREFIX%/}"
+
+ssm_get() {
+  local name="$1"
+  aws ssm get-parameter \
+    --region "${AWS_REGION}" \
+    --name "${name}" \
+    --query 'Parameter.Value' \
+    --output text
+}
 
 if git -C "${REPO_ROOT}" rev-parse --short HEAD >/dev/null 2>&1; then
   DEFAULT_TAG="sha-$(git -C "${REPO_ROOT}" rev-parse --short HEAD)"
@@ -18,9 +31,19 @@ fi
 TAG="${1:-${DEFAULT_TAG}}"
 
 if [[ -z "${ECR_REPO_URL:-}" ]]; then
+  echo "Resolving ECR repository '${ECR_REPO_KEY}' from SSM ${SSM_PREFIX}/bootstrap/ecr/repositories_json..."
+  REPOS_JSON="$(ssm_get "${SSM_PREFIX}/bootstrap/ecr/repositories_json")"
   ECR_REPO_URL="$(
-    terraform -chdir="${BOOTSTRAP_DIR}" output -json ecr_repository_urls \
-      | python3 -c 'import sys, json; print(json.load(sys.stdin)["worker"])'
+    python3 -c '
+import json, sys
+
+key = sys.argv[1]
+repos = json.load(sys.stdin)
+url = repos.get(key)
+if not url:
+    raise SystemExit(f"ECR repo key {key!r} not found in repositories_json: {list(repos.keys())}")
+print(url.strip())
+' "${ECR_REPO_KEY}" <<<"${REPOS_JSON}"
   )"
 fi
 
@@ -46,23 +69,10 @@ if [[ "${SKIP_ECS_UPDATE}" == "1" ]]; then
   exit 0
 fi
 
-echo "Reading ECS outputs from ${INGESTION_DIR}..."
-ECS_META_JSON="$(terraform -chdir="${INGESTION_DIR}" output -json)"
-
-read -r CLUSTER_NAME SERVICE_NAME TASK_FAMILY < <(
-  python3 -c '
-import json, sys
-
-outputs = json.load(sys.stdin)
-def val(k):
-    item = outputs.get(k)
-    if not item or "value" not in item or not item["value"]:
-        raise SystemExit(f"Missing required ingestion Terraform output: {k}")
-    return str(item["value"])
-
-print(val("ecs_cluster_name"), val("ecs_service_name"), val("worker_task_family"))
-' <<<"${ECS_META_JSON}"
-)
+echo "Reading ECS metadata from SSM under ${SSM_PREFIX}/ingestion/..."
+CLUSTER_NAME="$(ssm_get "${SSM_PREFIX}/ingestion/ecs_cluster_name")"
+SERVICE_NAME="$(ssm_get "${SSM_PREFIX}/ingestion/ecs_service_name")"
+TASK_FAMILY="$(ssm_get "${SSM_PREFIX}/ingestion/task_family")"
 
 echo "Fetching current task definition for family '${TASK_FAMILY}'..."
 RAW_TD_JSON="$(
@@ -111,11 +121,17 @@ NEW_REVISION_ARN="$(
 echo "Registered new task definition revision: ${NEW_REVISION_ARN}"
 echo "Updating ECS service '${SERVICE_NAME}' in cluster '${CLUSTER_NAME}'..."
 
-aws ecs update-service \
-  --region "${AWS_REGION}" \
-  --cluster "${CLUSTER_NAME}" \
-  --service "${SERVICE_NAME}" \
-  --task-definition "${NEW_REVISION_ARN}" \
-  --output text >/dev/null
+UPDATE_ARGS=(
+  --region "${AWS_REGION}"
+  --cluster "${CLUSTER_NAME}"
+  --service "${SERVICE_NAME}"
+  --task-definition "${NEW_REVISION_ARN}"
+)
+
+if [[ "${FORCE_NEW_DEPLOYMENT}" == "1" ]]; then
+  UPDATE_ARGS+=(--force-new-deployment)
+fi
+
+aws ecs update-service "${UPDATE_ARGS[@]}" --output text >/dev/null
 
 echo "Done. Service '${SERVICE_NAME}' now points to ${NEW_REVISION_ARN} (${PINNED_IMAGE})."

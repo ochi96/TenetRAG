@@ -15,7 +15,12 @@ variable "instance_type" {
 
 variable "name" {
   type    = string
-  default = "tenetrag-dev-utility-ec2"
+  default = "tenetrag-dev-utility"
+}
+
+variable "environment" {
+  type    = string
+  default = "dev"
 }
 
 variable "tags" {
@@ -28,13 +33,3 @@ variable "tags" {
   }
 }
 
-variable "schema_bucket_name" {
-  type        = string
-  description = "S3 bucket name holding schema.sql / apply_schema_2.py."
-}
-
-variable "schema_key_prefix" {
-  type        = string
-  default     = ""
-  description = "Optional key prefix inside the bucket (e.g., migrations/). Leave empty for the whole bucket."
-}

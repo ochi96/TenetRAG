@@ -25,10 +25,10 @@ output "layer_state_keys" {
 
 output "ecr_repository_urls" {
   description = "Map of image key to ECR repository URL"
-  value       = { for k, repo in aws_ecr_repository.images : k => repo.repository_url }
+  value       = { for k, repo in aws_ecr_repository.repos : k => repo.repository_url }
 }
 
 output "ecr_repository_arns" {
   description = "Map of image key to ECR repository ARN"
-  value       = { for k, repo in aws_ecr_repository.images : k => repo.arn }
+  value       = { for k, repo in aws_ecr_repository.repos : k => repo.arn }
 }
