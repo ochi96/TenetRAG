@@ -4,7 +4,7 @@ locals {
     "ingestion/queue_arn"          = aws_sqs_queue.ingestion.arn
     "ingestion/dlq_url"            = aws_sqs_queue.dlq.url
     "ingestion/dlq_arn"            = aws_sqs_queue.dlq.arn
-    "ingestion/ecs_cluster_name"   = aws_ecs_cluster.ingestion.name
+    "ingestion/ecs_cluster_name"   = local.ecs_cluster_name
     "ingestion/ecs_service_name"   = aws_ecs_service.worker.name
     "ingestion/task_family"        = aws_ecs_task_definition.worker.family
     "ingestion/task_role_arn"      = aws_iam_role.task.arn

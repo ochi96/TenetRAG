@@ -14,7 +14,8 @@ resource "aws_ssm_parameter" "ingestion_bucket" {
 
 output "ecs_cluster_name" {
   description = "Name of the ECS cluster running the ingestion worker."
-  value       = aws_ecs_cluster.ingestion.name
+  value       = local.ecs_cluster_name
+  sensitive   = true
 }
 
 output "ecs_service_name" {

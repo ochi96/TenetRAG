@@ -28,7 +28,14 @@ locals {
     "buckets/doc_uploads_arn"  = aws_s3_bucket.doc_uploads.arn
     "buckets/db_schema_name"   = aws_s3_bucket.db_schema.bucket
     "buckets/db_schema_arn"    = aws_s3_bucket.db_schema.arn
+    "ecs/cluster_name"         = aws_ecs_cluster.project.name
+    "ecs/cluster_arn"          = aws_ecs_cluster.project.arn
   }
+
+  # ecs_cluster_params = {
+  #   "ecs/cluster_name" = aws_ecs_cluster.project.name
+  #   "ecs/cluster_arn"  = aws_ecs_cluster.project.arn
+  # }
 }
 
 resource "aws_ssm_parameter" "bootstrap" {

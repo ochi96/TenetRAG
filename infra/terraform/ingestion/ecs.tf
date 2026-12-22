@@ -31,10 +31,6 @@ resource "aws_cloudwatch_log_group" "worker" {
   tags              = local.common_tags
 }
 
-resource "aws_ecs_cluster" "ingestion" {
-  name = "${local.name_prefix}-ingestion-cluster"
-  tags = local.common_tags
-}
 
 resource "aws_ecs_task_definition" "worker" {
   family                   = "${local.name_prefix}-ingestion-worker"
@@ -76,7 +72,7 @@ resource "aws_ecs_task_definition" "worker" {
 
 resource "aws_ecs_service" "worker" {
   name            = "${local.name_prefix}-ingestion-worker"
-  cluster         = aws_ecs_cluster.ingestion.id
+  cluster         = local.ecs_cluster_name
   task_definition = aws_ecs_task_definition.worker.arn
   desired_count   = var.desired_count
   launch_type     = "FARGATE"

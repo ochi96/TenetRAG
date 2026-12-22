@@ -36,6 +36,11 @@ data "aws_ssm_parameter" "doc_uploads_bucket_arn" {
   name = "${var.ssm_prefix}/bootstrap/buckets/doc_uploads_arn"
 }
 
+data "aws_ssm_parameter" "ecs_cluster_name" {
+  name = "${var.ssm_prefix}/bootstrap/ecs/cluster_name"
+}
+
+
 locals {
   name_prefix = "${var.project_name}-${var.environment}"
   ssm_base    = trim(var.ssm_prefix, "/")
@@ -50,6 +55,8 @@ locals {
 
   doc_uploads_bucket_name = trimspace(data.aws_ssm_parameter.doc_uploads_bucket_name.value)
   doc_uploads_bucket_arn  = trimspace(data.aws_ssm_parameter.doc_uploads_bucket_arn.value)
+
+  ecs_cluster_name = trimspace(data.aws_ssm_parameter.ecs_cluster_name.value)
 
   target_subnet_ids = (
     var.use_public_subnets
