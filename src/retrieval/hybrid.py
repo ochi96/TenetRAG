@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
-from src.ingestion.pipeline import DBConnection
+from src.retrieval.models import DBConnection
 from src.retrieval.acl import AccessContext, build_acl_filter_sql
 from src.retrieval.embeddings import EmbeddingProvider, format_pgvector
 

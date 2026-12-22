@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Protocol, Sequence
 from uuid import UUID
 
-from src.ingestion.pipeline import DBConnection
+from src.retrieval.models import DBConnection
 from src.retrieval.acl import AccessContext, build_acl_filter_sql
 from src.retrieval.hybrid import RetrievedChunk
 

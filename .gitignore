@@ -9,3 +9,4 @@ ablation_report.json
 *.hcl
 commands.txt
 *.tfvars
+lol.py

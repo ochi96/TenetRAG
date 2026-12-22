@@ -7,7 +7,7 @@ import os
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
-from src.ingestion.pipeline import DBConnection
+from src.retrieval.models import DBConnection
 
 
 class EmbeddingProvider(Protocol):

@@ -1,0 +1,9 @@
+
+from typing import Protocol
+
+class DBConnection(Protocol):
+    """Minimal protocol compatible with psycopg connections and test doubles."""
+
+    def execute(self, query: str, params: tuple | None = None): ...
+    def commit(self) -> None: ...
+    def rollback(self) -> None: ...
