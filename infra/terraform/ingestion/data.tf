@@ -2,23 +2,15 @@
 data "aws_caller_identity" "current" {}
 
 # --- Network Outputs from SSM ---
-data "aws_ssm_parameter" "vpc_id" {
-  name = "${var.ssm_prefix}/network/vpc_id"
-}
-
 data "aws_ssm_parameter" "private_workload_subnet_ids" {
   name = "${var.ssm_prefix}/network/private_workload_subnet_ids"
 }
 
-data "aws_ssm_parameter" "public_subnet_ids" {
-  name = "${var.ssm_prefix}/network/public_subnet_ids"
+data "aws_ssm_parameter" "ingestion_security_group_id" {
+  name = "${var.ssm_prefix}/network/ingestion_security_group_id"
 }
 
 # --- Database Outputs from SSM ---
-data "aws_ssm_parameter" "db_security_group_id" {
-  name = "${var.ssm_prefix}/db/security_group_id"
-}
-
 data "aws_ssm_parameter" "db_secret_arn" {
   name = "${var.ssm_prefix}/db/secret_arn"
 }
@@ -45,9 +37,10 @@ locals {
   name_prefix = "${var.project_name}-${var.environment}"
   ssm_base    = trim(var.ssm_prefix, "/")
 
-  vpc_id               = trimspace(data.aws_ssm_parameter.vpc_id.value)
-  db_security_group_id = trimspace(data.aws_ssm_parameter.db_security_group_id.value)
-  db_secret_arn        = trimspace(data.aws_ssm_parameter.db_secret_arn.value)
+
+  db_secret_arn = trimspace(data.aws_ssm_parameter.db_secret_arn.value)
+
+  ingestion_security_group_id = trimspace(data.aws_ssm_parameter.ingestion_security_group_id.value)
 
   ecr_repositories    = jsondecode(data.aws_ssm_parameter.ecr_repositories_json.value)
   worker_ecr_repo_url = trimspace(local.ecr_repositories[var.worker_ecr_repo_key])
@@ -58,11 +51,7 @@ locals {
 
   ecs_cluster_name = trimspace(data.aws_ssm_parameter.ecs_cluster_name.value)
 
-  target_subnet_ids = (
-    var.use_public_subnets
-    ? jsondecode(data.aws_ssm_parameter.public_subnet_ids.value)
-    : jsondecode(data.aws_ssm_parameter.private_workload_subnet_ids.value)
-  )
+  target_subnet_ids = jsondecode(data.aws_ssm_parameter.private_workload_subnet_ids.value)
 
   common_tags = merge(
     {

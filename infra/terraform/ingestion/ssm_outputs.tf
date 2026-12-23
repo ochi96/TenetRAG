@@ -9,7 +9,6 @@ locals {
     "ingestion/task_family"        = aws_ecs_task_definition.worker.family
     "ingestion/task_role_arn"      = aws_iam_role.task.arn
     "ingestion/execution_role_arn" = aws_iam_role.execution.arn
-    "ingestion/worker_sg_id"       = aws_security_group.worker.id
   }
 }
 

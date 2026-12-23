@@ -43,16 +43,6 @@ variable "allocated_storage" {
   default = 20
 }
 
-# variable "private_subnet_ids" {
-#   type        = list(string)
-#   description = "Two private subnet IDs from the networking layer."
-# }
-
-variable "allowed_security_group_ids" {
-  type        = list(string)
-  description = "Security group IDs (e.g., ECS worker SG) allowed to connect on port 5432."
-  default     = []
-}
 
 variable "skip_final_snapshot" {
   type    = bool

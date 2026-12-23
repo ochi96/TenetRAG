@@ -78,17 +78,17 @@ variable "desired_count" {
   default     = 0
 }
 
-variable "assign_public_ip" {
-  description = "Whether to assign a public IP to the Fargate task. Set to true only if placing tasks in public subnets without NAT/VPC endpoints."
-  type        = bool
-  default     = false
-}
+# variable "assign_public_ip" {
+#   description = "Whether to assign a public IP to the Fargate task. Set to true only if placing tasks in public subnets without NAT/VPC endpoints."
+#   type        = bool
+#   default     = false
+# }
 
-variable "use_public_subnets" {
-  description = "Set to true to run Fargate tasks in public subnets temporarily (to avoid NAT/endpoint costs). Leave false for private workload subnets."
-  type        = bool
-  default     = false
-}
+# variable "use_public_subnets" {
+#   description = "Set to true to run Fargate tasks in public subnets temporarily (to avoid NAT/endpoint costs). Leave false for private workload subnets."
+#   type        = bool
+#   default     = false
+# }
 
 variable "embedding_provider" {
   description = "Embedding backend passed to worker.py (e.g., 'bedrock' or 'local')."

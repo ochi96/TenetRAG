@@ -3,14 +3,10 @@
 
 locals {
   utility_ssm_params = {
-    "utility/instance_id" = aws_instance.utility.id
-    # "utility/private_ip"        = aws_instance.utility.private_ip
-    # "utility/availability_zone" = aws_instance.utility.availability_zone
-    # "utility/subnet_id"         = aws_instance.utility.subnet_id
-    # "utility/security_group_id" = aws_security_group.utility.id
-    # "utility/iam_role_name"     = aws_iam_role.utility_ec2.name
-    # "utility/iam_role_arn"      = aws_iam_role.utility_ec2.arn
-    # "utility/instance_profile"  = aws_iam_instance_profile.utility_ec2.name
+    "utility/instance_id"      = aws_instance.utility.id
+    "utility/iam_role_name"    = aws_iam_role.utility.name
+    "utility/iam_role_arn"     = aws_iam_role.utility.arn
+    "utility/instance_profile" = aws_iam_instance_profile.utility.name
   }
 }
 

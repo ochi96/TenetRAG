@@ -37,13 +37,6 @@ resource "aws_ssm_parameter" "db_name" {
   tags      = var.tags
 }
 
-resource "aws_ssm_parameter" "db_security_group_id" {
-  name      = "${var.ssm_prefix}/db/security_group_id"
-  type      = "String"
-  value     = aws_security_group.postgres.id
-  overwrite = true
-  tags      = var.tags
-}
 
 resource "aws_ssm_parameter" "db_secret_arn" {
   name      = "${var.ssm_prefix}/db/secret_arn"

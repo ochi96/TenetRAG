@@ -1,30 +1,3 @@
-resource "aws_security_group" "worker" {
-  name        = "${local.name_prefix}-worker-sg"
-  description = "ECS Fargate ingestion worker; no inbound ports"
-  vpc_id      = local.vpc_id
-
-  egress {
-    description = "Outbound HTTPS for AWS APIs and TCP 5432 to RDS"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  tags = merge(local.common_tags, {
-    Name = "${local.name_prefix}-worker-sg"
-  })
-}
-
-resource "aws_vpc_security_group_ingress_rule" "db_from_worker" {
-  security_group_id            = local.db_security_group_id
-  referenced_security_group_id = aws_security_group.worker.id
-  from_port                    = 5432
-  to_port                      = 5432
-  ip_protocol                  = "tcp"
-  description                  = "PostgreSQL from ECS ingestion worker"
-}
-
 resource "aws_cloudwatch_log_group" "worker" {
   name              = "/ecs/${local.name_prefix}-ingestion-worker"
   retention_in_days = var.log_retention_days
@@ -78,9 +51,8 @@ resource "aws_ecs_service" "worker" {
   launch_type     = "FARGATE"
 
   network_configuration {
-    subnets          = local.target_subnet_ids
-    security_groups  = [aws_security_group.worker.id]
-    assign_public_ip = var.assign_public_ip
+    subnets         = local.target_subnet_ids
+    security_groups = [local.ingestion_security_group_id]
   }
 
   tags = local.common_tags

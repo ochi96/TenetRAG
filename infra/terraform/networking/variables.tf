@@ -1,82 +1,86 @@
-variable "aws_region" {
-  description = "AWS region where the VPC and networking layer are provisioned"
-  type        = string
-  default     = "us-east-1"
-}
-
 variable "project_name" {
-  description = "Project prefix used for resource naming"
   type        = string
   default     = "tenetrag"
+  description = "Project identifier used in resource naming and tags."
 }
 
 variable "environment" {
-  description = "Deployment environment (e.g., dev, staging, prod)"
   type        = string
   default     = "dev"
+  description = "Deployment environment name (e.g., dev, staging, prod)."
+}
+
+variable "aws_region" {
+  type        = string
+  default     = "us-east-1"
+  description = "AWS region for the VPC and networking resources."
 }
 
 variable "vpc_cidr" {
-  description = "IPv4 CIDR block for the VPC (use non-overlapping CIDRs per environment)"
   type        = string
-  default     = "10.10.0.0/16"
+  default     = "10.20.0.0/16"
+  description = "IPv4 CIDR block for the VPC."
 }
 
-variable "az_count" {
-  description = "Number of Availability Zones to span (2 or 3 recommended)"
-  type        = number
-  default     = 2
+variable "azs" {
+  type        = list(string)
+  default     = ["us-east-1a", "us-east-1b"]
+  description = "Availability zones to span (one public, one private_workload, and one private_db subnet per AZ)."
 
   validation {
-    condition     = var.az_count >= 2 && var.az_count <= 4
-    error_message = "az_count must be between 2 and 4."
+    condition     = length(var.azs) >= 2
+    error_message = "Provide at least two availability zones for RDS subnet group and ALB requirements."
   }
 }
 
-variable "public_subnet_cidrs" {
-  description = "Optional explicit CIDRs for public subnets; derived automatically from vpc_cidr if empty"
-  type        = list(string)
-  default     = []
-}
-
-variable "private_subnet_cidrs" {
-  description = "Optional explicit CIDRs for private workload subnets; derived automatically from vpc_cidr if empty"
-  type        = list(string)
-  default     = []
-}
-
-variable "database_subnet_cidrs" {
-  description = "Optional explicit CIDRs for isolated database subnets; derived automatically from vpc_cidr if empty"
-  type        = list(string)
-  default     = []
-}
-
-variable "single_nat_gateway" {
-  description = "When true, provisions a single NAT Gateway (cost-efficient for dev); set false in prod for per-AZ HA"
+variable "enable_nat_gateway" {
   type        = bool
   default     = true
+  description = "Whether to provision NAT Gateway(s) and default egress routes for private_workload subnets."
 }
 
-variable "enable_s3_gateway_endpoint" {
-  description = "Whether to create an S3 Gateway VPC Endpoint on private route tables"
+variable "one_nat_gateway_per_az" {
   type        = bool
-  default     = true
+  default     = false
+  description = "When true, creates one NAT Gateway per AZ for HA; when false, shares a single NAT Gateway to cut dev costs."
 }
 
-variable "enable_flow_logs" {
-  description = "Whether to enable VPC Flow Logs sent to CloudWatch Logs"
-  type        = bool
-  default     = true
-}
-
-variable "flow_log_retention_days" {
-  description = "CloudWatch log retention in days for VPC Flow Logs"
+variable "serving_port" {
   type        = number
-  default     = 30
+  default     = 8000
+  description = "Container/target port exposed by the ECS serving API."
+
+  validation {
+    condition     = var.serving_port > 0 && var.serving_port <= 65535
+    error_message = "serving_port must be a valid TCP port."
+  }
+}
+
+variable "db_port" {
+  type        = number
+  default     = 5432
+  description = "PostgreSQL port used for RDS / RDS Proxy security group rules."
+
+  validation {
+    condition     = var.db_port > 0 && var.db_port <= 65535
+    error_message = "db_port must be a valid TCP port."
+  }
+}
+
+variable "ssm_prefix" {
+  type        = string
+  default     = "/tenetrag/dev"
+  description = "SSM Parameter Store prefix for published network and security group contracts."
+}
+
+variable "publish_ssm_parameters" {
+  type        = bool
+  default     = true
+  description = "Whether to write networking outputs to SSM Parameter Store."
 }
 
 variable "tags" {
-  description = "Additional tags applied to all networking resources"
   type        = map(string)
   default     = {}
+  description = "Additional tags merged onto all networking resources."
 }
