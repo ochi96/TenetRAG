@@ -96,26 +96,14 @@ def query(
     roles = [r.strip() for r in x_roles.split(",") if r.strip()]
     ctx = AccessContext(tenant_id=x_tenant_id, roles=roles)
     
-    print(ctx)
-    
-    print(app.state.db_url)
-    
-    # from urllib.parse import urlparse
-
-    
-    # parsed = urlparse(app.state.db_url)
-    
-    # print(parsed)
-    
 
     try:
         db_kwargs = dsn_to_kwargs(app.state.db_url)
-        print(db_kwargs)
         with psycopg.connect(
-            # host=db_kwargs["host"],
-            # port=db_kwargs["port"],
-            host="127.0.0.1",
-            port=15432,
+            host=db_kwargs["host"],
+            port=db_kwargs["port"],
+            # host="127.0.0.1",
+            # port=15432,
         
             dbname=db_kwargs["dbname"],
             user=db_kwargs["user"],
@@ -124,14 +112,9 @@ def query(
         ) as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
-                print(cur.fetchone())
             candidates = retrieve_hybrid(
                 conn, ctx, req.query, app.state.embedder, top_n=25
             )
-            
-            print(conn)
-            
-            print(candidates)
             reranked = rerank_candidates(
                 req.query, candidates, app.state.reranker, top_k=25
             )
