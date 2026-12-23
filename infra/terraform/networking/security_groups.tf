@@ -153,6 +153,25 @@ resource "aws_vpc_security_group_egress_rule" "utility_https_out" {
   description       = "HTTPS for SSM/ECR/package pulls"
 }
 
+
+resource "aws_vpc_security_group_egress_rule" "utility_to_serving" {
+  security_group_id            = aws_security_group.utility.id
+  referenced_security_group_id = aws_security_group.serving.id
+  from_port                    = var.serving_port
+  to_port                      = var.serving_port
+  ip_protocol                  = "tcp"
+  description                  = "SSM utility host to RAG/serving API"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "serving_from_utility" {
+  security_group_id            = aws_security_group.serving.id
+  referenced_security_group_id = aws_security_group.utility.id
+  from_port                    = var.serving_port
+  to_port                      = var.serving_port
+  ip_protocol                  = "tcp"
+  description                  = "RAG/serving API from SSM utility host"
+}
+
 # --- VPC Endpoints ---
 resource "aws_vpc_security_group_ingress_rule" "vpce_from_vpc" {
   security_group_id = aws_security_group.vpce.id
@@ -162,3 +181,6 @@ resource "aws_vpc_security_group_ingress_rule" "vpce_from_vpc" {
   ip_protocol       = "tcp"
   description       = "HTTPS from VPC workloads"
 }
+
+
+
