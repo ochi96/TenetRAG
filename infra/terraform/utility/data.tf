@@ -1,9 +1,4 @@
 
-
-data "aws_ssm_parameter" "db_secret_arn" {
-  name = "${var.ssm_prefix}/db/secret_arn"
-}
-
 data "aws_caller_identity" "current" {
 
 }
@@ -51,12 +46,26 @@ data "aws_ami" "al2023_arm64" {
 }
 
 locals {
-  public_subnet_ids            = jsondecode(data.aws_ssm_parameter.public_subnet_ids.value)
-  target_subnet_id             = local.public_subnet_ids[0]
-  utility_security_group_id    = trimspace(data.aws_ssm_parameter.utility_security_group_id.value)
-  secret_arn                   = trimspace(data.aws_ssm_parameter.db_secret_arn.value)
-  schema_bucket_name           = trimspace(data.aws_ssm_parameter.db_schema_bucket.value)
-  schema_bucket_arn            = trimspace(data.aws_ssm_parameter.db_schema_bucket_arn.value)
-  utility_artifacts_bucket_arn = trimspace(data.aws_ssm_parameter.artifacts_bucket_arn.value)
+  ssm_base                  = trim(var.ssm_prefix, "/")
+  public_subnet_ids         = jsondecode(data.aws_ssm_parameter.public_subnet_ids.value)
+  target_subnet_id          = local.public_subnet_ids[0]
+  utility_security_group_id = trimspace(data.aws_ssm_parameter.utility_security_group_id.value)
+  schema_bucket_name        = trimspace(data.aws_ssm_parameter.db_schema_bucket.value)
+  schema_bucket_arn         = trimspace(data.aws_ssm_parameter.db_schema_bucket_arn.value)
+  artifacts_bucket_arn      = trimspace(data.aws_ssm_parameter.artifacts_bucket_arn.value)
+}
+
+locals {
+  name_prefix = "${var.name}-${var.environment}"
+
+  common_tags = merge(
+    {
+      Project     = var.name
+      Environment = var.environment
+      Layer       = "utility"
+      ManagedBy   = "terraform"
+    },
+    var.tags
+  )
 }
 

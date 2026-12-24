@@ -1,24 +1,4 @@
-locals {
-  name_prefix = "${var.name}-${var.environment}"
 
-  common_tags = merge(
-    {
-      Project     = var.name
-      Environment = var.environment
-      Layer       = "utility"
-      ManagedBy   = "terraform"
-    },
-    var.tags
-  )
-}
-
-
-
-locals {
-  utility_ssm_base       = trim(var.ssm_prefix, "/")
-  utility_db_secret_arn  = trimspace(data.aws_ssm_parameter.db_secret_arn.value)
-  utility_schema_bkt_arn = trimspace(data.aws_ssm_parameter.db_schema_bucket_arn.value)
-}
 
 data "aws_iam_policy_document" "utility_ec2_assume" {
   statement {
@@ -49,14 +29,14 @@ data "aws_iam_policy_document" "utility_schema_access" {
     sid       = "ListSchemaBucket"
     effect    = "Allow"
     actions   = ["s3:ListBucket"]
-    resources = [local.utility_schema_bkt_arn]
+    resources = [local.schema_bucket_arn]
   }
 
   statement {
     sid       = "ReadSchemaObjects"
     effect    = "Allow"
     actions   = ["s3:GetObject"]
-    resources = ["${local.utility_schema_bkt_arn}/*"]
+    resources = ["${local.schema_bucket_arn}/*"]
   }
 
   statement {
@@ -68,16 +48,17 @@ data "aws_iam_policy_document" "utility_schema_access" {
       "ssm:GetParametersByPath",
     ]
     resources = [
-      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${local.utility_ssm_base}/bootstrap/*",
-      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${local.utility_ssm_base}/db/*",
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${local.ssm_base}/bootstrap/*",
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${local.ssm_base}/db/*",
     ]
   }
 
   statement {
-    sid       = "ReadDbSecret"
-    effect    = "Allow"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [local.utility_db_secret_arn]
+    sid     = "ReadDbSecret"
+    effect  = "Allow"
+    actions = ["secretsmanager:GetSecretValue"]
+    resources = ["arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:/tenetrag/${var.environment}/db/*"
+    ]
   }
 }
 
@@ -100,7 +81,7 @@ data "aws_iam_policy_document" "utility_artifacts_access" {
     sid       = "ListArtifactsBucket"
     effect    = "Allow"
     actions   = ["s3:ListBucket"]
-    resources = [local.utility_artifacts_bucket_arn]
+    resources = [local.artifacts_bucket_arn]
   }
 
   statement {
@@ -108,8 +89,7 @@ data "aws_iam_policy_document" "utility_artifacts_access" {
     effect  = "Allow"
     actions = ["s3:GetObject", "s3:PutObject"]
     resources = [
-      "${local.utility_artifacts_bucket_arn}/db-backups/*",
-      "${local.utility_artifacts_bucket_arn}/schema/*",
+      "${local.artifacts_bucket_arn}/db-backups/*",
     ]
   }
 }
