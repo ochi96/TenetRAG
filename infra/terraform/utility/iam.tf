@@ -92,3 +92,30 @@ resource "aws_iam_instance_profile" "utility" {
   role = aws_iam_role.utility.name
   tags = local.common_tags
 }
+
+
+
+data "aws_iam_policy_document" "utility_artifacts_access" {
+  statement {
+    sid       = "ListArtifactsBucket"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [local.utility_artifacts_bucket_arn]
+  }
+
+  statement {
+    sid     = "ReadWriteArtifactsObjects"
+    effect  = "Allow"
+    actions = ["s3:GetObject", "s3:PutObject"]
+    resources = [
+      "${local.utility_artifacts_bucket_arn}/db-backups/*",
+      "${local.utility_artifacts_bucket_arn}/schema/*",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "utility_artifacts_access" {
+  name   = "${local.name_prefix}-utility-artifacts-access"
+  role   = aws_iam_role.utility.id
+  policy = data.aws_iam_policy_document.utility_artifacts_access.json
+}

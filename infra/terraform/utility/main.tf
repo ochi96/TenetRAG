@@ -18,7 +18,7 @@ resource "aws_instance" "utility" {
     exec > >(tee -a /var/log/utility-bootstrap.log) 2>&1
 
     dnf update -y
-    dnf install -y postgresql17 python3-pip || dnf install -y postgresql16 python3-pip
+    dnf install -y postgresql18 python3-pip
 
     python3 -m pip install --no-cache-dir "boto3" "psycopg[binary]"
 

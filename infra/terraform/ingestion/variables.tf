@@ -75,7 +75,7 @@ variable "worker_memory" {
 variable "desired_count" {
   description = "Number of ECS worker tasks to run continuously. Keep at 0 for manual run-task smoke tests or scale-to-zero dev."
   type        = number
-  default     = 0
+  default     = 1
 }
 
 variable "embedding_provider" {
