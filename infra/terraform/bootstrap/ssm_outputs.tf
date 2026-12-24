@@ -30,6 +30,8 @@ locals {
     "buckets/db_schema_arn"    = aws_s3_bucket.db_schema.arn
     "ecs/cluster_name"         = aws_ecs_cluster.project.name
     "ecs/cluster_arn"          = aws_ecs_cluster.project.arn
+    "artifacts/bucket_name"    = aws_s3_bucket.artifacts.bucket
+    "artifacts/bucket_arn"     = aws_s3_bucket.artifacts.arn
   }
 
   # ecs_cluster_params = {
@@ -46,3 +48,4 @@ resource "aws_ssm_parameter" "bootstrap" {
   value = each.value
   tags  = var.tags
 }
+
